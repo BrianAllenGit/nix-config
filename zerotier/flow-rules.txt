@@ -1,0 +1,5 @@
+# ZeroTier flow rules: repo copy for review and recovery.
+# The live rules are in ZeroTier Central. This file is NOT applied automatically.
+# TODO: REPLACE with the rules from ZeroTier Central before first use.
+# Placeholder below: accept everything (the ZeroTier default).
+accept;
