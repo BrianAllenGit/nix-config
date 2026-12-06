@@ -1,14 +1,20 @@
-{ config, pkgs, lib, ... }:
+{ config, pkgs, lib, host, hosts, ... }:
 let
   isDarwin = pkgs.stdenv.isDarwin;
 in
 {
-  # Change these values to match your system login name
-  home.username = "brianallen";
-  home.homeDirectory = if isDarwin then "/Users/brianallen" else "/home/brianallen";
+  imports = [
+    ./modules/vim.nix
+    ./modules/ssh.nix
+    ./modules/claude.nix
+  ];
+
+  # Per-machine login name and home come from hosts.nix
+  home.username = host.user;
+  home.homeDirectory = host.home;
   home.stateVersion = "25.05";
 
-  # User-installed tools (claude, etc.) — not managed by Nix
+  # User-installed tools (claude, etc.), not managed by Nix
   home.sessionPath = [ "$HOME/.local/bin" ];
 
   # Proton Pass SSH agent socket (personal Macs only)
@@ -34,9 +40,9 @@ in
       set -g set-titles on
       set -g set-titles-string '#S · #W'
       set -g history-limit 50000
-      # WezTerm already shows the epic name on the tab — hide tmux's bottom bar
+      # WezTerm already shows the epic name on the tab, hide tmux's bottom bar
       set -g status off
-      # Keep default prefix Ctrl+b (WezTerm leader is Ctrl+a — no clash)
+      # Keep default prefix Ctrl+b (WezTerm leader is Ctrl+a, no clash)
       setw -g automatic-rename on
     '';
   };
@@ -53,7 +59,7 @@ in
       rebuild-env = "sudo darwin-rebuild switch --flake .#mac";
     };
 
-    # Login shell: Homebrew PATH (Mac only — does nothing on Linux Mint)
+    # Login shell: Homebrew PATH (Mac only, does nothing on Linux)
     profileExtra = lib.optionalString isDarwin ''
       if [ -f /opt/homebrew/bin/brew ]; then
         eval "$(/opt/homebrew/bin/brew shellenv)"
@@ -128,6 +134,6 @@ in
   # Out-of-store symlink so editing wezterm.lua applies without a rebuild.
   programs.wezterm.enable = !isDarwin;
   xdg.configFile."wezterm/wezterm.lua".source =
-    config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/dotfiles/wezterm.lua";
+    config.lib.file.mkOutOfStoreSymlink "${host.home}/Code/nix-config/wezterm.lua";
   xdg.configFile."wezterm/wallpaper".source = ./wallpaper;
 }

@@ -1,0 +1,37 @@
+" Plugins live in ~/.vim/pack/plugins/start (loaded automatically):
+" catppuccin, fzf, fzf.vim, lightline.vim
+
+set nocompatible
+filetype plugin indent on
+syntax on
+
+" Look
+set termguicolors
+colorscheme catppuccin_mocha
+let g:lightline = {'colorscheme': 'catppuccin_mocha'}
+set laststatus=2 noshowmode
+set number cursorline
+set signcolumn=yes
+
+" Behavior
+set mouse=a
+set belloff=all
+set hidden
+set ignorecase smartcase incsearch hlsearch
+set expandtab shiftwidth=2 tabstop=2
+set scrolloff=5
+set clipboard=unnamedplus
+
+" Python uses 4 spaces
+autocmd FileType python setlocal shiftwidth=4 tabstop=4
+
+" Finding things (fzf.vim)
+" Ctrl+P  find a file in the repo (git-tracked files, else all files)
+" Ctrl+F  search text inside files (ripgrep)
+" Ctrl+B  switch between open files
+nnoremap <C-p> :execute (isdirectory('.git') \|\| system('git rev-parse --is-inside-work-tree 2>/dev/null') =~ 'true') ? 'GFiles --cached --others --exclude-standard' : 'Files'<CR>
+nnoremap <C-f> :Rg<CR>
+nnoremap <C-b> :Buffers<CR>
+
+" Space then Esc clears search highlight
+nnoremap <silent> <Space><Esc> :nohlsearch<CR>

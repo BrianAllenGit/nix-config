@@ -1,4 +1,4 @@
-{ pkgs, config, ... }:
+{ pkgs, config, host, ... }:
 
 {
   nix.enable = false;
@@ -9,7 +9,7 @@
     tmux
   ];
 
-  # Declarative Homebrew (Brew itself must already be installed — you have it).
+  # Declarative Homebrew (Brew itself must already be installed, you have it).
   # Only lists what nix-darwin should ensure; does NOT uninstall your other Brew packages
   # unless you set homebrew.onActivation.cleanup = "uninstall" (we don't).
   homebrew = {
@@ -19,22 +19,22 @@
     ];
   };
 
-  users.users.brianallen = {
-    name = "brianallen";
-    home = "/Users/brianallen";
+  users.users.${host.user} = {
+    name = host.user;
+    home = host.home;
   };
 
   # Required by nix-darwin when using homebrew.* (activation runs as root)
-  system.primaryUser = "brianallen";
+  system.primaryUser = host.user;
 
-  nixpkgs.hostPlatform = "aarch64-darwin";
+  nixpkgs.hostPlatform = host.system;
   system.stateVersion = 4;
 
   # Sync Nix .app bundles to ~/Applications/Nix Apps (WezTerm no longer among them)
   system.activationScripts.applications.text = ''
-    echo "Setting up /Users/brianallen/Applications/Nix Apps..." >&2
+    echo "Setting up ${host.home}/Applications/Nix Apps..." >&2
     srcDir="${config.system.build.applications}/Applications/"
-    targetDir="/Users/brianallen/Applications/Nix Apps"
+    targetDir="${host.home}/Applications/Nix Apps"
     mkdir -p "$targetDir"
     ${pkgs.rsync}/bin/rsync --archive --checksum --chmod=-w --copy-unsafe-links --delete "$srcDir" "$targetDir"
   '';
