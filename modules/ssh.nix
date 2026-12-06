@@ -23,13 +23,10 @@ in
   home.activation.authorizedKeysFromRepo = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
     run mkdir -p "$HOME/.ssh"
     run chmod 700 "$HOME/.ssh"
-    run touch "$HOME/.ssh/authorized_keys"
-    run chmod 600 "$HOME/.ssh/authorized_keys"
-    while IFS= read -r key; do
-      [ -n "$key" ] || continue
-      if ! ${pkgs.gnugrep}/bin/grep -qxF -- "$key" "$HOME/.ssh/authorized_keys"; then
-        run sh -c 'printf "%s\n" "$1" >> "$HOME/.ssh/authorized_keys"' sh "$key"
-      fi
-    done < ${allKeys}
+    run env PATH="${lib.makeBinPath [ pkgs.coreutils pkgs.gnugrep ]}:$PATH" \
+      ${pkgs.bash}/bin/bash ${../scripts/append-keys.sh} ${allKeys} "$HOME/.ssh/authorized_keys"
+    if [ -e "$HOME/.ssh/authorized_keys" ]; then
+      run chmod 600 "$HOME/.ssh/authorized_keys"
+    fi
   '';
 }

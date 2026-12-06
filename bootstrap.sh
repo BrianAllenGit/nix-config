@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # One command to set up this machine: Nix, SSH key, vault, and the nix-config environment.
-# Usage: bootstrap.sh [--yes] [--dry-run] [--merge-claude-settings]
-#   --yes                    answer yes to prompts (installs Nix, empty SSH key passphrase)
+# Usage: bootstrap.sh [--yes] [--dry-run] [--merge-claude-settings] [--empty-passphrase]
+#   --yes                    answer yes to the install and switch prompts (never sets an empty SSH passphrase)
+#   --empty-passphrase       make the SSH key with an empty passphrase (otherwise ssh-keygen asks)
 #   --dry-run                print the stages, change nothing
 #   --merge-claude-settings  add the SessionStart hook to an existing ~/.claude/settings.json (backup first)
 # Env overrides (mostly for tests):
@@ -21,6 +22,7 @@ NIX_INSTALL_CMD="${BOOTSTRAP_NIX_INSTALL_CMD:-$DEFAULT_INSTALL_CMD}"
 YES=0
 DRY=0
 MERGE=0
+EMPTY_PASS=0
 SUMMARY=()
 
 say() { printf '%s\n' "$*"; }
@@ -33,7 +35,7 @@ export NIX_CONFIG="${NIX_CONFIG:+$NIX_CONFIG
 
 nixc() { nix "$@"; }
 
-usage() { sed -n '2,12p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,13p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 parse_args() {
   local arg
@@ -41,6 +43,7 @@ parse_args() {
     case "$arg" in
       --yes) YES=1 ;;
       --dry-run) DRY=1 ;;
+      --empty-passphrase) EMPTY_PASS=1 ;;
       --merge-claude-settings) MERGE=1 ;;
       -h|--help) usage; exit 0 ;;
       *) say "unknown argument: $arg"; usage; exit 2 ;;
@@ -113,10 +116,13 @@ ensure_ssh_key() {
   else
     mkdir -p "$HOME/.ssh"
     chmod 700 "$HOME/.ssh"
-    if [ "$YES" -eq 1 ]; then
+    if [ "$EMPTY_PASS" -eq 1 ]; then
       ssh-keygen -q -t ed25519 -N "" -C "$(whoami)@$(hostname)" -f "$KEY"
-    else
+    elif [ -t 0 ]; then
       ssh-keygen -t ed25519 -C "$(whoami)@$(hostname)" -f "$KEY"
+    else
+      say "no terminal to ask for a passphrase. Re-run in a terminal, or pass --empty-passphrase. Nothing was changed."
+      exit 1
     fi
     say "done"
     note "created SSH key $KEY"
@@ -155,6 +161,23 @@ ensure_vault() {
   fi
 }
 
+# Print the exact command, then ask unless --yes. No terminal and no --yes means stop.
+confirm_switch() {
+  say ""
+  say "    will run: $*"
+  [ "$YES" -eq 1 ] && return 0
+  if [ ! -t 0 ]; then
+    say "    No terminal to confirm on, so stopping. Re-run in a terminal, or pass --yes. Nothing was switched."
+    exit 1
+  fi
+  local answer=""
+  read -r -p "    Run it? [y/N] " answer
+  case "$answer" in
+    y|Y|yes|YES) ;;
+    *) say "    Declined. Nothing was switched."; exit 1 ;;
+  esac
+}
+
 current_home_path() {
   readlink -f "$HOME/.local/state/home-manager/gcroots/current-home" 2>/dev/null || true
 }
@@ -175,13 +198,21 @@ apply_config() {
     return 0
   fi
   if [ "$OS" = Darwin ]; then
-    if command -v darwin-rebuild >/dev/null 2>&1; then
-      sudo darwin-rebuild switch --flake "$REPO#$HOST"
+    local sys
+    sys="$(nixc build "$REPO#darwinConfigurations.$HOST.system" --no-link --print-out-paths)"
+    if [ "$(readlink -f /run/current-system 2>/dev/null || true)" = "$sys" ]; then
+      say "skip (already at $sys)"
     else
-      sudo env NIX_CONFIG="$NIX_CONFIG" "$(command -v nix)" run nix-darwin -- switch --flake "$REPO#$HOST"
+      if command -v darwin-rebuild >/dev/null 2>&1; then
+        confirm_switch sudo darwin-rebuild switch --flake "$REPO#$HOST"
+        sudo darwin-rebuild switch --flake "$REPO#$HOST"
+      else
+        confirm_switch sudo nix run nix-darwin -- switch --flake "$REPO#$HOST"
+        sudo env NIX_CONFIG="$NIX_CONFIG" "$(command -v nix)" run nix-darwin -- switch --flake "$REPO#$HOST"
+      fi
+      say "done"
+      note "applied darwin config $HOST"
     fi
-    say "done"
-    note "applied darwin config $HOST"
   else
     local user attr new
     user="$(nixc eval --raw --file "$REPO/hosts.nix" "$HOST.user")"
@@ -190,6 +221,7 @@ apply_config() {
     if [ "$(current_home_path)" = "$new" ]; then
       say "skip (already at $new)"
     else
+      confirm_switch nix run "$REPO#home-manager" -- switch -b bak --flake "$REPO#$user@$HOST"
       nixc run "$REPO#home-manager" -- switch -b bak --flake "$REPO#$user@$HOST"
       say "done"
       note "applied home config $user@$HOST"
@@ -207,7 +239,7 @@ claude_links() {
   local args=()
   [ "$MERGE" -eq 1 ] && args+=(--merge-claude-settings)
   say ""
-  bash "$REPO/claude/activate.sh" "${args[@]}" | sed 's/^/    /'
+  bash "$REPO/claude/activate.sh" ${args[@]+"${args[@]}"} | sed 's/^/    /'
 }
 
 # Stage 6

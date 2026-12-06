@@ -40,6 +40,8 @@
         b = { system = "x86_64-linux"; user = "u2"; home = "/home/u2"; zt = "TODO-ZT-IP-B"; kind = "linux"; };
         me = { system = "x86_64-linux"; user = "u3"; home = "/home/u3"; zt = "10.0.0.3"; kind = "linux"; };
       };
+      darwinCfg = self.darwinConfigurations.mac.config;
+      macHm = darwinCfg.home-manager.users.${hosts.mac.user};
       hmCfg = linuxConfigs."brian@linux-pc".config;
     in
     {
@@ -52,6 +54,8 @@
           {
             home-manager.useGlobalPkgs = true;
             home-manager.useUserPackages = true;
+            # Existing ~/.ssh/config, ~/.vimrc etc. are moved to <name>.bak instead of failing activation.
+            home-manager.backupFileExtension = "bak";
             home-manager.users.${hosts.mac.user} = import ./home.nix;
             home-manager.extraSpecialArgs = extraSpecialArgs "mac";
           }
@@ -78,6 +82,14 @@
           builtins.length hmCfg.programs.vim.plugins == 4
           && builtins.elem "fzf" (map lib.getName hmCfg.home.packages)
           && builtins.elem "ripgrep" (map lib.getName hmCfg.home.packages));
+        # Mac keeps the Proton Pass agent: no block may pin an identity agent or IdentitiesOnly.
+        mac-ssh-agent-ok = check "mac-ssh-agent-ok" (
+          builtins.all
+            (b: (b.identityAgent or null) == null && (b.identitiesOnly or null) == null)
+            (builtins.attrValues macHm.programs.ssh.matchBlocks)
+          && macHm.home.sessionVariables.SSH_AUTH_SOCK == "$HOME/.ssh/proton-pass-agent.sock"
+          && darwinCfg.home-manager.backupFileExtension == "bak");
+        darwin-evals = check "darwin-evals" (builtins.isString self.darwinConfigurations.mac.system.drvPath);
         ssh-hosts = check "ssh-hosts" (
           let blocks = sshBlocks { hosts = fixture; current = "me"; };
           in blocks.a.hostname == "10.0.0.9" && blocks.a.user == "u1"

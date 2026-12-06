@@ -92,7 +92,7 @@ main() {
   fi
 
   # Links only make sense once the vault is cloned; otherwise we would move a real file aside for nothing.
-  if [ -d "$VAULT/.git" ] || [ -d "$VAULT/claude" ]; then
+  if [ -d "$VAULT/.git" ]; then
     if [ -e "$VAULT/claude/CLAUDE.md" ]; then
       link "$VAULT/claude/CLAUDE.md" "$CLAUDE_DIR/CLAUDE.md"
     else

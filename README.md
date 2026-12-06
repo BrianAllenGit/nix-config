@@ -23,14 +23,15 @@ Once the machine has an SSH key on GitHub, the SSH form works too: `git clone gi
 |---|---|---|
 | 1 | detect OS | Darwin picks `.#mac`, Linux picks `.#brian@linux-pc` |
 | 2 | nix | If Nix is missing it asks "Install Nix? This changes the OS. [y/N]". No terminal and no `--yes` means it stops and changes nothing |
-| 3 | ssh key | Makes `~/.ssh/id_ed25519` if missing (asks for a passphrase) and prints the public half |
+| 3 | ssh key | Makes `~/.ssh/id_ed25519` if missing (ssh-keygen asks for a passphrase) and prints the public half |
 | 4 | vault | Clones the vault to `~/.claude/vault` once GitHub SSH works. If not, it prints the one step and continues |
-| 5 | apply | Applies the flake. Skips when the machine already runs this exact config. Then links Claude files from the vault |
+| 5 | apply | Prints the exact switch command and asks before running it (unless `--yes`). Skips when the machine already runs this exact config. Then links Claude files from the vault |
 | 6 | summary | Lists what changed. A second run prints "nothing changed" |
 
 Flags:
 
-- `--yes` answers yes to prompts (installs Nix, makes the SSH key with an empty passphrase)
+- `--yes` answers yes to the Nix install and switch prompts. It never sets an empty SSH passphrase
+- `--empty-passphrase` makes the SSH key with an empty passphrase (only when you really want that; without it ssh-keygen asks)
 - `--dry-run` prints the stages and changes nothing
 - `--merge-claude-settings` adds the vault SessionStart hook to an existing `~/.claude/settings.json` (backup first)
 

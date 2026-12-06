@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Fails if the tree or the diff against origin/main contains secrets or files that must never be committed.
 # Usage: scripts/secret-scan.sh [repo-dir]   (default: the repo this script lives in)
+# The patterns are assembled from fragments, so this script never contains a token-shaped string
+# and is scanned like every other file.
 set -uo pipefail
 
 ROOT="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
@@ -11,28 +13,43 @@ FOUND=0
 
 hit() { printf 'SECRET-SCAN: %s\n' "$*"; FOUND=1; }
 
-PATTERN='-----BEGIN [A-Z ]*PRIVATE KEY|ghp_[A-Za-z0-9]|github_pat_|sk-ant-|ZEROTIER[A-Z_]*TOKEN'
+B='-----BEGIN'
+PATTERN="$B [A-Z ]*PRIVATE KEY"
+PATTERN="$PATTERN|gh[pso]""_[A-Za-z0-9]{20,}"
+PATTERN="$PATTERN|github""_pat_[A-Za-z0-9_]{20,}"
+PATTERN="$PATTERN|xox[bp]""-[A-Za-z0-9-]{10,}"
+PATTERN="$PATTERN|AK""IA[0-9A-Z]{16}"
+PATTERN="$PATTERN|sk""-ant-[A-Za-z0-9_-]{10,}"
+PATTERN="$PATTERN|sk""-[A-Za-z0-9]{20,}"
+PATTERN="$PATTERN|ZEROTIER[A-Z_]*TOKEN"
 
-# Content: tracked and untracked-but-not-ignored files, plus the diff against origin/main when it exists.
+FILES="$("${G[@]}" ls-files --cached --others --exclude-standard)"
+
 while IFS= read -r f; do
+  [ -n "$f" ] || continue
   [ -f "$f" ] || continue
-  [ "$f" = "scripts/secret-scan.sh" ] && continue
   if grep -IEq -e "$PATTERN" "$f"; then hit "pattern in $f"; fi
-done < <("${G[@]}" ls-files --cached --others --exclude-standard)
+done <<< "$FILES"
 
 if "${G[@]}" rev-parse --verify -q origin/main >/dev/null; then
-  if "${G[@]}" diff origin/main...HEAD -- . ':(exclude)scripts/secret-scan.sh' | grep -E '^\+' | grep -Eq -e "$PATTERN"; then
+  if "${G[@]}" diff origin/main...HEAD | grep -E '^\+' | grep -Eq -e "$PATTERN"; then
     hit "pattern in diff against origin/main"
   fi
 fi
 
 # Names that must never be tracked.
 while IFS= read -r f; do
+  [ -n "$f" ] || continue
+  base="${f##*/}"
   case "$f" in
     .env|.env.*|*/.env|*/.env.*|*settings.local.json|*history.jsonl|*.credentials.json) hit "forbidden file $f" ;;
     life/*) hit "private life/ repo content $f" ;;
   esac
-done < <("${G[@]}" ls-files --cached --others --exclude-standard)
+  case "$base" in
+    id_*.pub) ;;
+    id_*) hit "private key file name $f" ;;
+  esac
+done <<< "$FILES"
 
 # A .pub file that is really a private key.
 for f in pubkeys/*.pub; do

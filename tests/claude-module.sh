@@ -105,5 +105,10 @@ else
   fail "8 without a vault, existing CLAUDE.md is untouched"
 fi
 
+# 9. Vault directory without .git: no links.
+h="$(mktemp -d)"; TMPS+=("$h"); mkdir -p "$h/.claude/vault/claude"; echo v > "$h/.claude/vault/claude/CLAUDE.md"; echo keep > "$h/.claude/CLAUDE.md"
+HOME="$h" bash "$ACT" >/dev/null
+if [ ! -L "$h/.claude/CLAUDE.md" ]; then pass "9 vault without .git is not linked"; else fail "9 vault without .git is not linked"; fi
+
 printf '%s failure(s)\n' "$FAILS"
 [ "$FAILS" -eq 0 ]
